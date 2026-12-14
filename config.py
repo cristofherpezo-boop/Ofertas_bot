@@ -16,6 +16,13 @@ TALLAS_PANTALON = {"30"}            # cintura 30 (30W, 30/32, 30x30...)
 TALLAS_CALZADO_PE = {"40"}          # también vale un rango que la incluya: 39/40, 40/41
 TALLAS_CALZADO_US = {"7.5", "8"}
 
+# --- Productos que no quieres recibir (en minúsculas y sin tildes; admite plural) ---
+EXCLUIR_PALABRAS = [
+    "maquillaje", "labial", "rimel", "mascara de pestanas", "delineador", "sombra de ojos",
+    "sombras", "brocha", "corrector", "rubor", "iluminador", "polvo compacto", "base liquida",
+    "esmalte", "lima de unas", "pestanas postizas", "gloss", "primer facial",
+]
+
 # --- Intervalos en segundos (se les suma una variación al azar) ---
 INTERVALOS = {
     "platanitos": 75,

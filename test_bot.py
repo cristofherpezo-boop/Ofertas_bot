@@ -137,6 +137,38 @@ o3 = Oferta("Platanitos", "Globo Letra T", "https://x/a", 3.0, 45.0, 93, [], id=
 check(v.es_nueva(o3), "sí avisa si el precio baja más")
 check("👉 https://x/a" in texto(o1), "link visible en el mensaje")
 
+# --- Filtro de maquillaje (pasa por notificar() de main.py) ---
+import main
+
+
+class TiendaFalsa:
+    nombre, clave = "Falsa", "falsa"
+
+    async def buscar(self, notificar):
+        for n in ["SYBILLA Brocha de Maquillaje", "Máscara de Pestañas Negra", "Set 3 Labiales",
+                  "Zapatillas Urbanas Hombre"]:
+            await notificar(Oferta("Falsa", n, f"https://x/{n}", 10.0, 100.0, 90, ["40"], id=n))
+
+
+class TelegramFalso:
+    def __init__(self):
+        self.enviadas = []
+
+    async def oferta(self, o):
+        self.enviadas.append(o.nombre)
+
+
+async def probar_filtro():
+    tg = TelegramFalso()
+    vf = Vistos(os.path.join(tempfile.mkdtemp(), "v.json"))
+    await main.vigilar(TiendaFalsa(), tg, vf, asyncio.Lock(), True)
+    return tg.enviadas
+
+
+enviadas = asyncio.run(probar_filtro())
+check("SYBILLA Brocha de Maquillaje" not in enviadas, f"brocha SYBILLA no pasa: {enviadas}")
+check(enviadas == ["Zapatillas Urbanas Hombre"], f"solo pasan las zapatillas: {enviadas}")
+
 # --- Marathon ---
 from tiendas.marathon import descuento_de, leer_tallas
 pm = {"price": {"value": 229}, "marketingPromotion": {"enabledPromotion": {

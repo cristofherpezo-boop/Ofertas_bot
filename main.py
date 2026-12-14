@@ -16,15 +16,19 @@ import httpx
 import config
 from avisos import Telegram, Vistos
 from red import Bloqueado
+from tallas import _norm, _patron
 from tiendas import TODAS
 
 log = logging.getLogger("bot")
+EXCLUIR = _patron(config.EXCLUIR_PALABRAS)
 
 
 async def vigilar(tienda, tg: Telegram, vistos: Vistos, lock: asyncio.Lock, una_vez: bool):
     avisado_bloqueo = False
 
     async def notificar(oferta):
+        if EXCLUIR.search(_norm(oferta.nombre)):
+            return
         async with lock:
             if not vistos.es_nueva(oferta):
                 return
