@@ -68,4 +68,4 @@ python main.py
 
 - Pocas consultas por vuelta y esperas con variación al azar.
 - Las fichas solo se abren para productos ≥ 70 %, de a 4 en paralelo, y no se reabren en 15 min si el precio no cambió.
-- Si una tienda responde 403/429/503, se pausa sola (1, 2, 4… hasta 30 min) y te avisa una vez.
+- Si una tienda responde 403/429/503, se pausa sola (1, 2, 4… hasta 30 min) y queda anotado en el log.

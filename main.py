@@ -24,7 +24,7 @@ EXCLUIR = _patron(config.EXCLUIR_PALABRAS)
 
 
 async def vigilar(tienda, tg: Telegram, vistos: Vistos, lock: asyncio.Lock, una_vez: bool):
-    avisado_bloqueo = False
+    bloqueada = False
 
     async def notificar(oferta):
         if EXCLUIR.search(_norm(oferta.nombre)):
@@ -39,15 +39,12 @@ async def vigilar(tienda, tg: Telegram, vistos: Vistos, lock: asyncio.Lock, una_
     while True:
         try:
             await tienda.buscar(notificar)
-            if avisado_bloqueo:
-                await tg.enviar(f"✅ {tienda.nombre} volvió a responder.", silencioso=True)
-                avisado_bloqueo = False
+            if bloqueada:
+                log.info("%s volvió a responder", tienda.nombre)
+                bloqueada = False
         except Bloqueado as e:
             log.warning("%s", e)
-            if not avisado_bloqueo:
-                await tg.enviar(f"⚠️ {tienda.nombre} está limitando las consultas. "
-                                f"Bajo el ritmo y reintento solo.", silencioso=True)
-                avisado_bloqueo = True
+            bloqueada = True
         except (httpx.HTTPError, ValueError) as e:
             log.warning("%s: %s", tienda.nombre, e)
         except Exception:
@@ -67,9 +64,6 @@ async def principal(args):
     lock = asyncio.Lock()
     tiendas = [TODAS[t]() for t in args.tiendas]
     log.info("Vigilando: %s", ", ".join(t.nombre for t in tiendas))
-    if not args.una_vez and not tg.simular:
-        await tg.enviar("🤖 Bot de ofertas encendido: " + ", ".join(t.nombre for t in tiendas),
-                        silencioso=True)
     try:
         await asyncio.gather(*(vigilar(t, tg, vistos, lock, args.una_vez) for t in tiendas))
     finally:
