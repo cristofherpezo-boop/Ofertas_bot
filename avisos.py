@@ -110,7 +110,7 @@ class Telegram:
                 r.raise_for_status()
                 return
             except httpx.HTTPError as e:
-                log.error("Telegram falló: %s", e)
+                log.error("Telegram falló: %s", str(e).replace(config.TELEGRAM_TOKEN, "***"))
         log.error("No se pudo enviar el aviso a Telegram")
 
     async def oferta(self, o: Oferta):

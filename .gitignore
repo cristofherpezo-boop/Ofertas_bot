@@ -4,3 +4,7 @@ __pycache__/
 vistos.json
 vistos.json.tmp
 .env
+vistos*.json
+vistos*.json.tmp
+bot_pc.log*
+deploy.local.psd1
