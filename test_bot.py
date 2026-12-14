@@ -1,0 +1,180 @@
+"""Pruebas con datos reales copiados de las tiendas (13 dic 2026). Ejecutar: python test_bot.py"""
+import asyncio
+import json
+
+import httpx
+
+from tallas import talla_sirve, tipo_producto, nivel
+from tiendas.platanitos import leer_listado, leer_ficha
+from tiendas import vtex
+
+ok = fail = 0
+
+
+def check(cond, msg):
+    global ok, fail
+    if cond:
+        ok += 1
+    else:
+        fail += 1
+        print("FALLA:", msg)
+
+
+# --- tipos de producto ---
+casos_tipo = [
+    ("Hombres > Zapatos > Pantuflas", "Pantufla Caballero P Miky", "calzado"),
+    ("Hombres > Ropa > Ropa interior", "Boxer pack x3", "ropa"),
+    ("/HOMBRE/JEANS/REGULAR/", "Straight Regular Jeans", "pantalon"),
+    ("/HOMBRE/POLERAS/ESTAMPADAS/", "Polera con estampado", "ropa"),
+    ("/NIÑOS/NIÑO 2-8A/ROPA/POLOS Y CAMISAS/POLOS/", "Polo oversize", "excluir"),
+    ("/MUJER/ROPA DE MATERNIDAD/", "MAMA Leggings", "excluir"),
+    ("Mujeres > Zapatos > Zapatillas de moda", "Zapatilla urbana", "excluir"),
+    ("Arte, artesanía y costura > Decoraciones y fuentes del partido > Globos",
+     "Globo Metálico Letra T 35cm", "otro"),
+    ("Tecnología > Computación", "Laptop 15 pulgadas", "otro"),
+    ("Hogar > Cocina", "Botella térmica 1L", "otro"),
+    ("Hombres > Zapatos > Sandalias", "Sandalia Hombre", "calzado"),
+]
+for cat, nom, esperado in casos_tipo:
+    check(tipo_producto(cat, nom) == esperado, f"tipo {nom!r}: {tipo_producto(cat, nom)} != {esperado}")
+
+# --- tallas ---
+casos_talla = [
+    ("S", "ropa", True), ("M", "ropa", True), ("L", "ropa", False), ("XS", "ropa", False),
+    ("S/M", "ropa", True), ("XL", "ropa", False),
+    ("30/32", "pantalon", True), ("29/32", "pantalon", False), ("32/32", "pantalon", False),
+    ("Jeans Hombre Levi's 505 00505-2922 30W X 30L", "pantalon", True),
+    ("Jeans Hombre Levi's 505 00505-2922 31W X 30L", "pantalon", False),
+    ("Pantalón Hombre Levi's XX Chino Slim III 85227-0047 33W X 32L", "pantalon", False),
+    ("30", "pantalon", True), ("M", "pantalon", True),
+    ("40", "calzado", True), ("41", "calzado", False), ("40/41", "calzado", True),
+    ("38/39", "calzado", False), ("39/40", "calzado", True), ("US 8", "calzado", True),
+    ("US 7.5", "calzado", True), ("US 9", "calzado", False), ("40.5", "calzado", False),
+    ("", "otro", True),
+]
+for t, tipo, esperado in casos_talla:
+    check(talla_sirve(t, tipo) == esperado, f"talla {t!r} ({tipo}) -> {talla_sirve(t, tipo)}")
+
+check(nivel(92) == "urgente" and nivel(85) == "alto" and nivel(72) == "normal", "niveles")
+
+# --- Platanitos: tarjeta real del listado ---
+CARD = '''<div class="nd-ct__item"><a href="/pe/producto/just4u-pantufla-caballero-p-miky-marron-fdvujao4rkiw" data-object-id="2025090121454904488"><section><div class="nd-ct__footer">
+<div class="nd-ct__label-porc">-80%</div><p class="nd-ct__item-title"><label>JUST4U</label> Pantufla Caballero P Miky</p>
+<div class="nd-ct__item-prices"><span class="price-current discount">S/ 9.90</span><span class="price-off">80%OFF</span><span class="price-old">S/ 49.90</span></div>
+<span class="nd-ct__item-cart-btn js-add-cart-card" data-gtm_item_name="Pantufla Caballero P Miky" data-gtm_item_brand="JUST4U" data-gtm_item_category="Hombres &gt; Zapatos &gt; Pantuflas"></span></div></section></a></div>'''
+listado, menor = leer_listado("<html><body>" + CARD + CARD + "</body></html>")
+check(len(listado) == 1, "dedupe tarjetas repetidas")
+p = listado[0]
+check(p["descuento"] == 80 and p["precio"] == 9.90 and p["antes"] == 49.90, f"precios {p}")
+check(p["categoria"] == "Hombres > Zapatos > Pantuflas", "categoría")
+
+# --- Platanitos: ficha real ---
+FICHA = '''<script type="application/ld+json">{"@type":"Product","offers":{"availability":"https://schema.org/InStock"}}</script>
+<select class="form-control" id="sizes_product"><option value="0"></option>
+<option value="1" data-stock="9" data-talla="38/39">38/39</option>
+<option value="2" data-stock="7" data-talla="40/41">40/41</option>
+<option value="3" data-stock="0" data-talla="42/43">42/43</option></select>'''
+tallas, hay_sel, stock = leer_ficha(FICHA)
+check(tallas == ["38/39", "40/41"] and hay_sel and stock, f"ficha {tallas}")
+check([t for t in tallas if talla_sirve(t, "calzado")] == ["40/41"], "talla 40 en 40/41")
+
+# --- VTEX (H&M) con respuesta simulada, datos reales ---
+def sku(talla, lp, pr, q):
+    return {"variations": ["Talla Hombre"], "Talla Hombre": [talla], "name": talla,
+            "sellers": [{"commertialOffer": {"ListPrice": lp, "Price": pr, "AvailableQuantity": q}}]}
+
+
+PRODUCTOS = [
+    {"productId": "1", "productName": "Polera Loose Fit", "link": "https://pe.hm.com/x/p",
+     "categories": ["/HOMBRE/POLERAS/SIN CAPUCHA/"],
+     "items": [sku("S", 109, 10.9, 10), sku("M", 109, 10.9, 0), sku("L", 109, 10.9, 5)]},
+    {"productId": "2", "productName": "Straight Regular Jeans", "link": "https://pe.hm.com/y/p",
+     "categories": ["/HOMBRE/JEANS/REGULAR/"],
+     "items": [sku("30/32", 99.95, 25, 3), sku("32/32", 99.95, 25, 9)]},
+    {"productId": "3", "productName": "Polo niño", "link": "https://pe.hm.com/z/p",
+     "categories": ["/NIÑOS/NIÑO 2-8A/ROPA/"], "items": [sku("S", 50, 5, 9)]},
+    {"productId": "4", "productName": "Pantalón cargo", "link": "https://pe.hm.com/w/p",
+     "categories": ["/HOMBRE/PANTALONES/CARGO/"], "items": [sku("S", 159, 109, 99)]},
+]
+
+
+def manejador(req: httpx.Request):
+    desde = int(req.url.params.get("_from", 0))
+    return httpx.Response(200, json=PRODUCTOS if desde == 0 else [])
+
+
+async def probar_vtex():
+    t = vtex.hm()
+    t.cli.http = httpx.AsyncClient(base_url=t.base, transport=httpx.MockTransport(manejador))
+    recibidas = []
+
+    async def notificar(o):
+        recibidas.append(o)
+
+    await t.buscar(notificar)
+    return recibidas
+
+
+rec = asyncio.run(probar_vtex())
+nombres = [(o.nombre, o.tallas, round(o.descuento)) for o in rec]
+check(("Polera Loose Fit", ["S"], 90) in nombres, f"polera S 90% {nombres}")
+check(("Straight Regular Jeans", ["30/32"], 75) in nombres, f"jean 30 75% {nombres}")
+check(len(rec) == 2, f"solo 2 ofertas válidas (niño y 31% fuera): {nombres}")
+check(rec[0].descuento >= rec[1].descuento, "la más alta primero")
+
+# --- No repetir avisos + link visible ---
+import os, tempfile
+from avisos import Oferta, Vistos, texto
+
+ruta = os.path.join(tempfile.mkdtemp(), "v.json")
+v = Vistos(ruta)
+o1 = Oferta("Platanitos", "Globo Letra T", "https://x/a", 5.0, 45.0, 89, [], id="A")
+v.marcar(o1)
+check(not Vistos(ruta).es_nueva(o1), "no repetir en la siguiente búsqueda (aunque se reinicie)")
+o2 = Oferta("Platanitos", "Globo  letra t", "https://x/b", 5.0, 45.0, 89, [], id="B")
+check(not v.es_nueva(o2), "mismo producto con otro link no se repite")
+o3 = Oferta("Platanitos", "Globo Letra T", "https://x/a", 3.0, 45.0, 93, [], id="A")
+check(v.es_nueva(o3), "sí avisa si el precio baja más")
+check("👉 https://x/a" in texto(o1), "link visible en el mensaje")
+
+# --- Marathon ---
+from tiendas.marathon import descuento_de, leer_tallas
+pm = {"price": {"value": 229}, "marketingPromotion": {"enabledPromotion": {
+    "discount": 70, "priceWithDiscount": {"value": 68.7}}}}
+f, a, d = descuento_de(pm)
+check(round(d) == 70 and f == 68.7 and a == 229, "marathon descuento")
+SEL = '''<ul class="hidden"><li data-url="/pe/x/p/11080633011" data-selected="false">6</li>
+<li data-url="/pe/x/p/11080633015" data-selected="false">8</li><li data-url="/pe/x/p/1" data-selected="false">9</li></ul>'''
+tl = leer_tallas(SEL)
+check(tl == ["6", "8", "9"], f"marathon tallas {tl}")
+check([t for t in tl if talla_sirve(f"US {t}", "calzado")] == ["8"], "marathon US 8")
+
+# --- Ripley ---
+from tiendas.ripley import tallas_de_ficha, url_producto
+nd = {"props": {"pageProps": {"detailProps": {"data": {"product": {"variants": [
+    {"statusUI": "Sin stock", "notSelectable": True, "definingAttribute": [{"identifier": "talla_ropa", "value": "28"}]},
+    {"statusUI": "Disponible", "notSelectable": False, "definingAttribute": [{"identifier": "talla_ropa", "value": "30"}, {"identifier": "color_80", "value": "Negro"}]},
+    {"statusUI": "Disponible", "notSelectable": False, "definingAttribute": [{"identifier": "talla_ropa", "value": "32"}]},
+]}}}}}}
+html_r = f'<script id="__NEXT_DATA__" type="application/json">{json.dumps(nd)}</script>'
+tr = tallas_de_ficha(html_r)
+check(tr == ["30", "32"], f"ripley tallas {tr}")
+check([t for t in tr if talla_sirve(t, "pantalon")] == ["30"], "ripley pantalón 30")
+check(url_producto({"name": "JEANS HOMBRE INDEX WIDE", "parentProductID": "2016367948549"})
+      == "https://simple.ripley.com.pe/jeans-hombre-index-wide-2016367948549", "ripley url")
+
+# --- Falabella ---
+from tiendas.falabella import precios, tallas_disponibles
+fr = {"prices": [{"crossed": False, "price": ["29.93"], "type": "internetPrice"},
+                 {"crossed": False, "price": ["9.90"], "type": "cmrPrice"},
+                 {"crossed": True, "price": ["119.90"], "type": "normalPrice"}],
+      "variants": [{"type": "COLOR", "options": [{"sizes": [
+          {"value": "S", "available": True}, {"value": "M", "available": False},
+          {"value": "L", "available": True}]}]}]}
+f, a, d = precios(fr)
+check(f == 29.93 and a == 119.90 and round(d) == 75, f"falabella precio sin CMR {f} {a} {d}")
+tf, hay = tallas_disponibles(fr)
+check(tf == ["S", "L"] and hay, f"falabella tallas {tf}")
+check([t for t in tf if talla_sirve(t, "ropa")] == ["S"], "falabella S")
+
+print(f"\n{ok} pruebas OK, {fail} fallas")

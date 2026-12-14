@@ -1,0 +1,49 @@
+"""Configuración del bot de ofertas. Cambia aquí tallas, umbrales e intervalos."""
+import os
+
+# --- Telegram (se leen de variables de entorno, nunca escritos en el código) ---
+TELEGRAM_TOKEN = os.getenv("TELEGRAM_TOKEN", "")
+TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "")
+
+# --- Descuentos ---
+MIN_DESCUENTO = 70          # % mínimo para avisar
+URGENTE = 90                # desde aquí: 🚨 prioridad máxima, con sonido
+ALTO = 80                   # desde aquí: 🔥 con sonido. Debajo: aviso silencioso
+
+# --- Tus tallas ---
+TALLAS_ROPA = {"S", "M", "S/M"}
+TALLAS_PANTALON = {"30"}            # cintura 30 (30W, 30/32, 30x30...)
+TALLAS_CALZADO_PE = {"40"}          # también vale un rango que la incluya: 39/40, 40/41
+TALLAS_CALZADO_US = {"7.5", "8"}
+
+# --- Intervalos en segundos (se les suma una variación al azar) ---
+INTERVALOS = {
+    "platanitos": 75,
+    "levis": 75,
+    "hm": 75,
+    "marathon": 180,
+    "ripley": 240,
+    "falabella": 600,     # páginas pesadas: cada 10 min
+    "tottus": 1800,
+}
+JITTER = 0.25               # ±25 % de variación al azar en cada espera
+
+# Páginas máximas por vuelta.
+# Platanitos, Levi's, H&M: listas ordenadas por descuento, se corta al bajar del mínimo.
+# Marathon: por cada búsqueda (ya filtradas por talla). Ripley: por categoría.
+# Falabella/Tottus: páginas extra en rotación además de la página 1 de cada búsqueda.
+MAX_PAGINAS = {"platanitos": 6, "levis": 6, "hm": 6, "marathon": 12, "ripley": 3,
+               "falabella": 6, "tottus": 2}
+
+# Detalle de producto en paralelo (para revisar tallas)
+DETALLES_EN_PARALELO = 4
+
+# Archivo donde se guardan los avisos ya enviados (para no repetir).
+# Va junto al script, desde donde sea que lo ejecutes.
+ARCHIVO_VISTOS = os.getenv(
+    "ARCHIVO_VISTOS", os.path.join(os.path.dirname(os.path.abspath(__file__)), "vistos.json"))
+
+USER_AGENT = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+)
