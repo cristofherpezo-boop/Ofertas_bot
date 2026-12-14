@@ -21,6 +21,7 @@ EXCLUIR_PALABRAS = [
     "maquillaje", "labial", "rimel", "mascara de pestanas", "delineador", "sombra de ojos",
     "sombras", "brocha", "corrector", "rubor", "iluminador", "polvo compacto", "base liquida",
     "esmalte", "lima de unas", "pestanas postizas", "gloss", "primer facial",
+    "cosmetics", "cosmeticos", "perfume",
 ]
 
 # --- Intervalos en segundos (se les suma una variación al azar) ---
