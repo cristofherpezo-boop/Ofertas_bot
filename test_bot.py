@@ -237,18 +237,27 @@ check([f({}) for f in (vtex.imagen_de, img_marathon, img_falabella, img_ripley)]
       "sin imagen no falla")
 
 # --- sendPhoto y respaldo a sendMessage ---
-import contextlib, io, logging
+import contextlib, io, logging, re
 import config
-from avisos import Telegram, _largo, pie_de_foto
+import avisos
+from PIL import Image
+from avisos import Telegram, _largo, a_jpg, pie_de_foto
 
 
-def enviar_prueba(oferta, estado_foto=200, simular=False):
-    """Devuelve ([(método, datos)], salida de consola) sin llamar a Telegram."""
+def imagen_prueba(formato="WEBP", modo="RGBA", tam=(2000, 1000)):
+    b = io.BytesIO()
+    Image.new(modo, tam).save(b, formato)       # RGBA vacío = todo transparente
+    return b.getvalue()
+
+
+def enviar_prueba(oferta, estado_foto=200, simular=False, web=None):
+    """Devuelve ([(método, datos)], salida de consola) sin llamar a Telegram ni a las tiendas."""
     llamadas = []
+    web = web or (lambda req: httpx.Response(200, content=imagen_prueba()))
 
     def telegram_falso(req):
         metodo = req.url.path.split("/")[-1]
-        llamadas.append((metodo, json.loads(req.content)))
+        llamadas.append((metodo, req.content if metodo == "sendPhoto" else json.loads(req.content)))
         return httpx.Response(estado_foto if metodo == "sendPhoto" else 200, json={})
 
     previo = config.TELEGRAM_TOKEN, config.TELEGRAM_CHAT_ID
@@ -258,6 +267,7 @@ def enviar_prueba(oferta, estado_foto=200, simular=False):
     try:
         tg = Telegram(simular=simular)
         tg.http = httpx.AsyncClient(transport=httpx.MockTransport(telegram_falso))
+        tg.web = httpx.AsyncClient(transport=httpx.MockTransport(web))
         with contextlib.redirect_stdout(salida):
             asyncio.run(tg.oferta(oferta))
     finally:
@@ -269,11 +279,47 @@ def enviar_prueba(oferta, estado_foto=200, simular=False):
 of = Oferta("H&M", "Polera <Loose>", "https://x/p", 10.0, 40.0, 75, ["S"], id="1", imagen=IMG_VTEX)
 ll, _ = enviar_prueba(of)
 check([m for m, _ in ll] == ["sendPhoto"], f"con imagen usa solo sendPhoto: {ll}")
-check(ll[0][1]["photo"] == IMG_VTEX and ll[0][1]["caption"] == texto(of)
-      and ll[0][1]["parse_mode"] == "HTML" and ll[0][1]["disable_notification"] is True, "datos de sendPhoto")
+cuerpo = ll[0][1]
+
+
+def campo(nombre):
+    m = re.search(rb'name="' + nombre + rb'"\r\n\r\n(.*?)\r\n--', cuerpo, re.S)
+    return m.group(1).decode() if m else None
+
+
+check(campo(b"caption") == texto(of) and campo(b"parse_mode") == "HTML"
+      and campo(b"disable_notification") == "true", "datos de sendPhoto")
+check(b'name="photo"; filename="foto.jpg"' in cuerpo and b"\xff\xd8\xff" in cuerpo, "la foto va como archivo JPG")
 ll, _ = enviar_prueba(of, estado_foto=400)
 check([m for m, _ in ll] == ["sendPhoto", "sendMessage"], f"si la foto falla, va el texto: {ll}")
 check(ll[-1][1]["text"] == texto(of) and ll[-1][1]["disable_notification"] is True, "texto de respaldo")
+for caso, web in [
+    ("403 al descargar", lambda req: httpx.Response(403)),
+    ("no es una imagen", lambda req: httpx.Response(200, content=b"<html>bloqueado</html>")),
+    ("más de 5 MB", lambda req: httpx.Response(200, content=b"x" * (avisos.MAX_BYTES_IMAGEN + 1))),
+]:
+    ll, _ = enviar_prueba(of, web=web)
+    check([m for m, _ in ll] == ["sendMessage"] and ll[0][1]["text"] == texto(of), f"respaldo a texto: {caso}")
+
+
+async def web_lenta(req):
+    await asyncio.sleep(5)
+    return httpx.Response(200, content=imagen_prueba())
+
+
+avisos.ESPERA_IMAGEN = 0.05
+ll, _ = enviar_prueba(of, web=web_lenta)
+avisos.ESPERA_IMAGEN = 10
+check([m for m, _ in ll] == ["sendMessage"], "respaldo a texto: descarga lenta")
+
+for formato, modo in [("WEBP", "RGBA"), ("PNG", "P"), ("PNG", "LA"), ("JPEG", "CMYK"), ("JPEG", "RGB")]:
+    with Image.open(io.BytesIO(a_jpg(imagen_prueba(formato, modo)))) as j:
+        check((j.format, j.mode, j.size) == ("JPEG", "RGB", (1280, 640)), f"a_jpg {formato} {modo}: {j}")
+with Image.open(io.BytesIO(a_jpg(imagen_prueba()))) as j:
+    check(min(j.getpixel((5, 5))) > 250, "lo transparente queda blanco")
+with Image.open(io.BytesIO(a_jpg(imagen_prueba(tam=(300, 200))))) as j:
+    check(j.size == (300, 200), "no agranda imágenes chicas")
+
 ll, _ = enviar_prueba(o1)
 check([m for m, _ in ll] == ["sendMessage"], "sin imagen usa sendMessage")
 ll, salida = enviar_prueba(of, simular=True)

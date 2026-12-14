@@ -1,6 +1,7 @@
 """Avisos por Telegram y registro de lo ya avisado."""
 import asyncio
 import html
+import io
 import json
 import logging
 import os
@@ -9,8 +10,10 @@ import time
 from dataclasses import dataclass, field, replace
 
 import httpx
+from PIL import Image, ImageOps
 
 import config
+from red import Cliente
 from tallas import nivel
 
 log = logging.getLogger("avisos")
@@ -82,6 +85,10 @@ def texto(o: Oferta) -> str:
 
 
 MAX_PIE = 1024      # límite de Telegram para el texto de una foto
+MAX_BYTES_IMAGEN = 5 * 1024 * 1024
+MAX_PIXELES = 25_000_000    # la VM tiene poca memoria: no abrir imágenes gigantes
+MAX_LADO = 1280
+ESPERA_IMAGEN = 10          # segundos para descargar la imagen completa
 
 
 def _largo(t: str) -> int:
@@ -97,12 +104,31 @@ def pie_de_foto(o: Oferta) -> str:
     return t
 
 
+def a_jpg(datos: bytes) -> bytes:
+    """Convierte cualquier imagen a JPG RGB de máximo 1280 px de lado."""
+    with Image.open(io.BytesIO(datos)) as img:
+        if img.width * img.height > MAX_PIXELES:
+            raise ValueError(f"imagen demasiado grande: {img.width}x{img.height}")
+        img = ImageOps.exif_transpose(img)
+        img.thumbnail((MAX_LADO, MAX_LADO))
+        if img.mode != "RGB":       # lo transparente queda sobre fondo blanco
+            img = img.convert("RGBA")
+            fondo = Image.new("RGB", img.size, "white")
+            fondo.paste(img, mask=img.getchannel("A"))
+            img = fondo
+        salida = io.BytesIO()
+        img.save(salida, "JPEG", quality=88)
+        return salida.getvalue()
+
+
 class Telegram:
     def __init__(self, simular: bool = False):
         self.simular = simular or not (config.TELEGRAM_TOKEN and config.TELEGRAM_CHAT_ID)
         if self.simular:
             log.warning("Telegram sin configurar: los avisos solo se muestran en consola")
         self.http = httpx.AsyncClient(timeout=10)
+        self.web = Cliente("Imágenes", "").http     # cabeceras de navegador, sin pausar tiendas
+        self.sem_fotos = asyncio.Semaphore(2)
 
     async def enviar(self, msg: str, silencioso: bool = False):
         if self.simular:
@@ -130,32 +156,50 @@ class Telegram:
                 log.error("Telegram falló: %s", str(e).replace(config.TELEGRAM_TOKEN, "***"))
         log.error("No se pudo enviar el aviso a Telegram")
 
+    async def _descargar(self, imagen: str) -> bytes:
+        datos = bytearray()
+        async with self.web.stream("GET", imagen, headers={"Accept": "image/*,*/*;q=0.5"}) as r:
+            r.raise_for_status()
+            async for trozo in r.aiter_bytes():
+                datos += trozo
+                if len(datos) > MAX_BYTES_IMAGEN:
+                    raise ValueError("la imagen pesa más de 5 MB")
+        return bytes(datos)
+
     async def _foto(self, imagen: str, pie: str, silencioso: bool) -> bool:
-        """Envía la oferta con imagen. Devuelve False si no se pudo."""
-        if _largo(pie) > MAX_PIE:
-            return False
+        """Descarga la imagen, la pasa a JPG y la envía como archivo. False si algo falla."""
         url = f"https://api.telegram.org/bot{config.TELEGRAM_TOKEN}/sendPhoto"
-        payload = {
+        datos = {
             "chat_id": config.TELEGRAM_CHAT_ID,
-            "photo": imagen,
             "caption": pie,
             "parse_mode": "HTML",
-            "disable_notification": silencioso,
+            "disable_notification": "true" if silencioso else "false",
         }
-        for _ in range(3):
-            try:
-                r = await self.http.post(url, json=payload)
+        paso = "preparar"
+        try:
+            if _largo(pie) > MAX_PIE:
+                raise ValueError("el texto no cabe en una foto")
+            async with self.sem_fotos:
+                paso = "descargar"
+                original = await asyncio.wait_for(self._descargar(imagen), ESPERA_IMAGEN)
+                paso = "convertir"
+                jpg = await asyncio.to_thread(a_jpg, original)
+            paso = "enviar"
+            for _ in range(3):
+                r = await self.http.post(url, data=datos,
+                                         files={"photo": ("foto.jpg", jpg, "image/jpeg")})
                 if r.status_code == 429:
                     espera = r.json().get("parameters", {}).get("retry_after", 2)
                     await asyncio.sleep(espera)
                     continue
-                r.raise_for_status()
+                if r.status_code != 200:
+                    raise ValueError(f"Telegram respondió {r.status_code}: {r.text[:300]}")
                 return True
-            except httpx.HTTPError as e:
-                log.warning("Foto no enviada, va solo el texto: %s",
-                            str(e).replace(config.TELEGRAM_TOKEN, "***"))
-                return False
-        return False
+            raise ValueError("Telegram sigue limitando los envíos (429)")
+        except Exception as e:      # la foto es opcional: el aviso sale igual, solo con texto
+            motivo = f"{type(e).__name__}: {e}".replace(config.TELEGRAM_TOKEN, "***")
+            log.warning("Foto no enviada, va solo el texto (al %s %s): %s", paso, imagen, motivo)
+            return False
 
     async def oferta(self, o: Oferta):
         silencioso = nivel(o.descuento) == "normal"
