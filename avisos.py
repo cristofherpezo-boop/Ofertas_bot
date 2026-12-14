@@ -6,7 +6,7 @@ import logging
 import os
 import re
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import httpx
 
@@ -26,6 +26,7 @@ class Oferta:
     descuento: float
     tallas: list = field(default_factory=list)   # tallas tuyas con stock ('' si no aplica)
     id: str = ""
+    imagen: str = ""      # URL de la primera imagen (opcional)
 
     def claves(self) -> list:
         # Por ID/link y también por nombre: así un mismo producto publicado
@@ -80,6 +81,22 @@ def texto(o: Oferta) -> str:
     )
 
 
+MAX_PIE = 1024      # límite de Telegram para el texto de una foto
+
+
+def _largo(t: str) -> int:
+    return len(t.encode("utf-16-le")) // 2      # Telegram cuenta en unidades UTF-16
+
+
+def pie_de_foto(o: Oferta) -> str:
+    """El mismo texto del aviso; si no cabe en una foto, recorta el nombre."""
+    t, nombre = texto(o), o.nombre
+    while _largo(t) > MAX_PIE and nombre:
+        nombre = nombre[:-1]
+        t = texto(replace(o, nombre=nombre.rstrip() + "…"))
+    return t
+
+
 class Telegram:
     def __init__(self, simular: bool = False):
         self.simular = simular or not (config.TELEGRAM_TOKEN and config.TELEGRAM_CHAT_ID)
@@ -113,5 +130,39 @@ class Telegram:
                 log.error("Telegram falló: %s", str(e).replace(config.TELEGRAM_TOKEN, "***"))
         log.error("No se pudo enviar el aviso a Telegram")
 
+    async def _foto(self, imagen: str, pie: str, silencioso: bool) -> bool:
+        """Envía la oferta con imagen. Devuelve False si no se pudo."""
+        if _largo(pie) > MAX_PIE:
+            return False
+        url = f"https://api.telegram.org/bot{config.TELEGRAM_TOKEN}/sendPhoto"
+        payload = {
+            "chat_id": config.TELEGRAM_CHAT_ID,
+            "photo": imagen,
+            "caption": pie,
+            "parse_mode": "HTML",
+            "disable_notification": silencioso,
+        }
+        for _ in range(3):
+            try:
+                r = await self.http.post(url, json=payload)
+                if r.status_code == 429:
+                    espera = r.json().get("parameters", {}).get("retry_after", 2)
+                    await asyncio.sleep(espera)
+                    continue
+                r.raise_for_status()
+                return True
+            except httpx.HTTPError as e:
+                log.warning("Foto no enviada, va solo el texto: %s",
+                            str(e).replace(config.TELEGRAM_TOKEN, "***"))
+                return False
+        return False
+
     async def oferta(self, o: Oferta):
-        await self.enviar(texto(o), silencioso=nivel(o.descuento) == "normal")
+        silencioso = nivel(o.descuento) == "normal"
+        msg = texto(o)
+        if o.imagen:
+            if self.simular:
+                msg += f"\n🖼️ {html.escape(o.imagen)}"
+            elif await self._foto(o.imagen, pie_de_foto(o), silencioso):
+                return
+        await self.enviar(msg, silencioso=silencioso)

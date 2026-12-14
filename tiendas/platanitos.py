@@ -47,6 +47,7 @@ def leer_listado(html: str):
         a = card.select_one("a[href]")
         btn = card.select_one(".js-add-cart-card")
         off = card.select_one(".price-off")
+        img = card.select_one("img.nd-ct__img")
         if not a or not btn:
             continue
         href = a["href"]
@@ -63,6 +64,7 @@ def leer_listado(html: str):
             "precio": _texto_precio(card, ".price-current"),
             "antes": _texto_precio(card, ".price-old"),
             "descuento": d,
+            "imagen": (img.get("src") or "") if img else "",
         })
     return out, (menor if out else 0)
 
@@ -111,7 +113,8 @@ class Platanitos:
             mias = []
         await notificar(Oferta(tienda=self.nombre, nombre=p["nombre"], url=p["url"],
                                precio=p["precio"], precio_antes=p["antes"] or p["precio"],
-                               descuento=p["descuento"], tallas=mias, id=str(p["id"])))
+                               descuento=p["descuento"], tallas=mias, id=str(p["id"]),
+                               imagen=p["imagen"]))
 
     async def buscar(self, notificar):
         candidatos = []

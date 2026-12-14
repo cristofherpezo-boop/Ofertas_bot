@@ -42,6 +42,11 @@ def url_producto(p: dict) -> str:
     return f"{BASE}/{_slug(p.get('name', ''))}-{p.get('parentProductID') or p.get('sku')}"
 
 
+def imagen_de(p: dict) -> str:
+    url = p.get("primaryImage") or ""
+    return "https:" + url if url.startswith("//") else url
+
+
 def tallas_de_ficha(html: str):
     """Devuelve las tallas con stock (lista vacía si no hay o el producto no tiene tallas)."""
     m = re.search(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', html, re.S)
@@ -108,7 +113,8 @@ class Ripley:
                 return
         await notificar(Oferta(tienda=self.nombre, nombre=p.get("name", ""), url=url,
                                precio=precio, precio_antes=antes, descuento=d, tallas=mias,
-                               id=str(p.get("parentProductID") or p.get("sku"))))
+                               id=str(p.get("parentProductID") or p.get("sku")),
+                               imagen=imagen_de(p)))
 
     async def buscar(self, notificar):
         await self._actualizar_catalogos()

@@ -33,6 +33,13 @@ def descuento_de(p: dict):
     return final, antes, (1 - final / antes) * 100
 
 
+def imagen_de(p: dict) -> str:
+    for i in p.get("images") or []:
+        if i.get("format") == "product" and i.get("url"):
+            return "https:" + i["url"] if i["url"].startswith("//") else i["url"]
+    return ""
+
+
 def leer_tallas(html: str):
     soup = BeautifulSoup(html, "lxml")
     return [li.get_text(strip=True) for li in soup.select("li[data-url]") if li.get_text(strip=True)]
@@ -63,7 +70,7 @@ class Marathon:
             return
         await notificar(Oferta(tienda=self.nombre, nombre=p.get("name", ""), url=url,
                                precio=final, precio_antes=antes, descuento=d,
-                               tallas=mias, id=p["code"]))
+                               tallas=mias, id=p["code"], imagen=imagen_de(p)))
 
     async def buscar(self, notificar):
         candidatos, vistos = [], set()

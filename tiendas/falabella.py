@@ -99,6 +99,10 @@ def tallas_disponibles(r: dict):
     return out, hay_tallas
 
 
+def imagen_de(r: dict) -> str:
+    return (r.get("mediaUrls") or [""])[0] or ""
+
+
 def leer_pagina(html: str):
     m = re.search(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', html, re.S)
     if not m:
@@ -148,7 +152,8 @@ class TiendaFalabella:
                     continue
             ofertas.append(Oferta(tienda=self.nombre, nombre=f"{x.get('brand', '')} {x.get('displayName', '')}".strip(),
                                   url=x.get("url", ""), precio=final, precio_antes=antes,
-                                  descuento=d, tallas=mias, id=str(x.get("productId", ""))))
+                                  descuento=d, tallas=mias, id=str(x.get("productId", "")),
+                                  imagen=imagen_de(x)))
         for o in sorted(ofertas, key=lambda o: -o.descuento):
             await notificar(o)
 

@@ -209,4 +209,77 @@ tf, hay = tallas_disponibles(fr)
 check(tf == ["S", "L"] and hay, f"falabella tallas {tf}")
 check([t for t in tf if talla_sirve(t, "ropa")] == ["S"], "falabella S")
 
+# --- Imagen del producto en cada tienda ---
+from tiendas.falabella import imagen_de as img_falabella
+from tiendas.marathon import imagen_de as img_marathon
+from tiendas.ripley import imagen_de as img_ripley
+
+IMG_VTEX = "https://hmperu.vteximg.com.br/arquivos/ids/6986611/x.jpg?v=639318101081870000"
+check(vtex.imagen_de({"items": [{"images": [{"imageUrl": IMG_VTEX}, {"imageUrl": "otra"}]}]})
+      == IMG_VTEX, "imagen vtex")
+PRODUCTOS[0]["items"][0]["images"] = [{"imageUrl": IMG_VTEX}]
+check([o.imagen for o in asyncio.run(probar_vtex())] == [IMG_VTEX, ""], "imagen vtex llega a la oferta")
+
+IMG_PLAT = "https://d3fvqmu2193zmz.cloudfront.net/ProductCatalog/500x500/C27XKTBZELPWM.webp"
+CARD_IMG = CARD.replace("<section>", f'''<section><img class="nd-ct__img-event" src="https://x/evento.webp"/>
+<img class="swiper-lazy nd-ct__img" src="{IMG_PLAT}"/>''')
+check(leer_listado(CARD_IMG)[0][0]["imagen"] == IMG_PLAT, "imagen platanitos")
+check(p["imagen"] == "", "platanitos sin imagen")
+
+check(img_marathon({"images": [{"format": "thumbnail", "url": "//media.marathon.store/t.jpg"},
+                               {"format": "product", "url": "//media.marathon.store/p.jpg"}]})
+      == "https://media.marathon.store/p.jpg", "imagen marathon")
+IMG_FAL = "https://media.falabella.com.pe/falabellaPE/882393781_1/public"
+check(img_falabella({"mediaUrls": [IMG_FAL, "otra"]}) == IMG_FAL, "imagen falabella/tottus")
+check(img_ripley({"primaryImage": "//home.ripley.com.pe/a.jpg"}) == "https://home.ripley.com.pe/a.jpg",
+      "imagen ripley")
+check([f({}) for f in (vtex.imagen_de, img_marathon, img_falabella, img_ripley)] == [""] * 4,
+      "sin imagen no falla")
+
+# --- sendPhoto y respaldo a sendMessage ---
+import contextlib, io, logging
+import config
+from avisos import Telegram, _largo, pie_de_foto
+
+
+def enviar_prueba(oferta, estado_foto=200, simular=False):
+    """Devuelve ([(método, datos)], salida de consola) sin llamar a Telegram."""
+    llamadas = []
+
+    def telegram_falso(req):
+        metodo = req.url.path.split("/")[-1]
+        llamadas.append((metodo, json.loads(req.content)))
+        return httpx.Response(estado_foto if metodo == "sendPhoto" else 200, json={})
+
+    previo = config.TELEGRAM_TOKEN, config.TELEGRAM_CHAT_ID
+    config.TELEGRAM_TOKEN, config.TELEGRAM_CHAT_ID = "123:FALSO", "1"
+    logging.disable(logging.CRITICAL)
+    salida = io.StringIO()
+    try:
+        tg = Telegram(simular=simular)
+        tg.http = httpx.AsyncClient(transport=httpx.MockTransport(telegram_falso))
+        with contextlib.redirect_stdout(salida):
+            asyncio.run(tg.oferta(oferta))
+    finally:
+        logging.disable(logging.NOTSET)
+        config.TELEGRAM_TOKEN, config.TELEGRAM_CHAT_ID = previo
+    return llamadas, salida.getvalue()
+
+
+of = Oferta("H&M", "Polera <Loose>", "https://x/p", 10.0, 40.0, 75, ["S"], id="1", imagen=IMG_VTEX)
+ll, _ = enviar_prueba(of)
+check([m for m, _ in ll] == ["sendPhoto"], f"con imagen usa solo sendPhoto: {ll}")
+check(ll[0][1]["photo"] == IMG_VTEX and ll[0][1]["caption"] == texto(of)
+      and ll[0][1]["parse_mode"] == "HTML" and ll[0][1]["disable_notification"] is True, "datos de sendPhoto")
+ll, _ = enviar_prueba(of, estado_foto=400)
+check([m for m, _ in ll] == ["sendPhoto", "sendMessage"], f"si la foto falla, va el texto: {ll}")
+check(ll[-1][1]["text"] == texto(of) and ll[-1][1]["disable_notification"] is True, "texto de respaldo")
+ll, _ = enviar_prueba(o1)
+check([m for m, _ in ll] == ["sendMessage"], "sin imagen usa sendMessage")
+ll, salida = enviar_prueba(of, simular=True)
+check(not ll and IMG_VTEX in salida, "simular muestra la imagen en consola")
+larga = Oferta("H&M", "Polera & <b> 🔥 " * 200, "https://x/p", 10.0, 40.0, 75, ["S"], imagen=IMG_VTEX)
+pie = pie_de_foto(larga)
+check(_largo(pie) <= 1024 and "👉 https://x/p" in pie and "…" in pie, f"pie recortado: {_largo(pie)}")
+
 print(f"\n{ok} pruebas OK, {fail} fallas")

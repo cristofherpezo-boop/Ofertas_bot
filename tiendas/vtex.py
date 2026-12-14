@@ -20,6 +20,11 @@ def _talla_de(item: dict) -> str:
     return " ".join(valores) if valores else item.get("name", "")
 
 
+def imagen_de(p: dict) -> str:
+    item = (p.get("items") or [{}])[0]
+    return (item.get("images") or [{}])[0].get("imageUrl") or ""
+
+
 class TiendaVTEX:
     def __init__(self, clave: str, nombre: str, base: str, ruta: str, params_extra: dict,
                  solo_hombre: bool):
@@ -74,7 +79,7 @@ class TiendaVTEX:
                         tienda=self.nombre, nombre=p.get("productName", ""),
                         url=p.get("link", ""), precio=pr, precio_antes=lp,
                         descuento=(1 - pr / lp) * 100, tallas=tallas,
-                        id=str(p.get("productId", ""))))
+                        id=str(p.get("productId", "")), imagen=imagen_de(p)))
             # primero las más altas (las de 90 % salen antes)
             for o in sorted(ofertas, key=lambda o: -o.descuento):
                 await notificar(o)
