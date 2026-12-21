@@ -9,8 +9,12 @@ Te avisa por Telegram cuando algo tiene **70 % de descuento o más** y hay **sto
 | H&M | Ropa de hombre | ~75 s |
 | Marathon | Zapatillas, sandalias y ropa de hombre en oferta | ~3 min |
 | Ripley | Toda la tienda, **solo vendido por Ripley** | ~4 min |
-| Falabella | Moda de hombre + categorías principales, **solo vendido por Falabella** | ~10 min |
+| Falabella | Moda de hombre + tecnología, deportes, muebles y otras (sin deco, dormitorio ni belleza), **solo vendido por Falabella** | ~10 min |
 | Tottus | Productos vendidos por Tottus dentro de falabella.com.pe | ~30 min |
+| Tottus Ropa Hombre | Ropa de hombre de tottus.com.pe | ~5 min |
+| Columbia | Colección sale, solo productos con etiqueta Hombre | ~3 min |
+| Renzo Costa | Outlet de hombre | ~3 min |
+| GAP | Sale de hombre (tallas desde la ficha) | ~3 min |
 
 | Descuento | Aviso |
 |---|---|

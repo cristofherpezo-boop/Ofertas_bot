@@ -27,13 +27,14 @@ def imagen_de(p: dict) -> str:
 
 class TiendaVTEX:
     def __init__(self, clave: str, nombre: str, base: str, ruta: str, params_extra: dict,
-                 solo_hombre: bool):
+                 solo_hombre: bool, orden_exacto: bool = True):
         self.clave = clave
         self.nombre = nombre
         self.base = base
         self.ruta = ruta
         self.params_extra = params_extra
         self.solo_hombre = solo_hombre
+        self.orden_exacto = orden_exacto    # False: recorrer todas las páginas
         self.cli = Cliente(nombre, base)
 
     def _sirve_categoria(self, cat: str, tipo: str) -> bool:
@@ -83,7 +84,7 @@ class TiendaVTEX:
             # primero las más altas (las de 90 % salen antes)
             for o in sorted(ofertas, key=lambda o: -o.descuento):
                 await notificar(o)
-            if mejor_de_la_pagina < config.MIN_DESCUENTO:
+            if self.orden_exacto and mejor_de_la_pagina < config.MIN_DESCUENTO:
                 break   # la lista está ordenada: lo que sigue tiene menos descuento
 
 
@@ -96,3 +97,10 @@ def hm():
     # Solo la categoría Hombre
     return TiendaVTEX("hm", "H&M", "https://pe.hm.com", "/hombre", {"map": "c"},
                       solo_hombre=True)
+
+
+def renzocosta():
+    # Outlet de hombre (~43 productos). La ruta ya filtra hombre; el orden por descuento
+    # de esta tienda no es exacto, así que se leen todas las páginas.
+    return TiendaVTEX("renzocosta", "Renzo Costa", "https://www.renzocosta.com", "/outlet/hombre",
+                      {"map": "c,c"}, solo_hombre=False, orden_exacto=False)

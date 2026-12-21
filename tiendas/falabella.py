@@ -40,21 +40,23 @@ CONSULTAS_FALABELLA = [
     # Cualquier otra categoría
     categoria("Tecnología", "cat40793", "Tecnologia"),
     categoria("Deportes", "cat40571", "Deportes-y-aire-libre"),
-    categoria("Decohogar", "CATG11947", "Decohogar"),
-    categoria("Dormitorio", "cat50684", "Dormitorio"),
     categoria("Muebles", "CATG11951", "Muebles-y-Organizacion"),
-    categoria("Belleza", "cat40498", "Belleza-higiene-y-salud"),
     categoria("Automotriz", "CATG11944", "Automotriz"),
     categoria("Ferretería", "CATG46212", "Ferreteria"),
     categoria("Electricidad", "CATG46589", "Electricidad"),
     categoria("Mascotas", "cat8050466", "Mascotas"),
     categoria("Libros y papelería", "CATG11949", "Libros-papeleria-y-celebraciones"),
-    categoria("Cuidado personal", "CATG46664", "Cuidado-personal"),
 ]
 
 CONSULTAS_TOTTUS = [
     busqueda("Ofertas Tottus", "oferta"),
     busqueda("Tottus", "tottus"),
+]
+
+# Web propia de Tottus: mismo formato; no se filtra por vendedor en la URL
+CONSULTAS_TOTTUS_ROPA = [
+    {"etiqueta": "Ropa hombre Tottus", "filtrar_vendedor": False, "params": {},
+     "ruta": "https://www.tottus.com.pe/tottus-pe/lista/CATG47884/Ropa-Hombre"},
 ]
 
 
@@ -128,8 +130,9 @@ class TiendaFalabella:
         return self.vendedor in texto
 
     async def _pagina(self, consulta, pagina, notificar):
-        params = {**consulta["params"], "f.derived.variant.sellerId": self.vendedor,
-                  "sortBy": ORDEN, "page": pagina}
+        params = {**consulta["params"], "sortBy": ORDEN, "page": pagina}
+        if consulta.get("filtrar_vendedor", True):
+            params["f.derived.variant.sellerId"] = self.vendedor
         r = await self.cli.get(consulta["ruta"], params=params)
         resultados, total_pag = leer_pagina(r.text)
         self.paginas[consulta["etiqueta"]] = max(total_pag, 1)
@@ -183,3 +186,8 @@ def falabella():
 
 def tottus():
     return TiendaFalabella("tottus", "Tottus", "TOTTUS", CONSULTAS_TOTTUS)
+
+
+def tottus_ropa():
+    # Se llama "Tottus" en los avisos, pero va aparte para revisarse más seguido
+    return TiendaFalabella("tottusropa", "Tottus", "TOTTUS", CONSULTAS_TOTTUS_ROPA)

@@ -22,6 +22,15 @@ EXCLUIR_PALABRAS = [
     "sombras", "brocha", "corrector", "rubor", "iluminador", "polvo compacto", "base liquida",
     "esmalte", "lima de unas", "pestanas postizas", "gloss", "primer facial",
     "cosmetics", "cosmetico", "cosmeticos", "perfume",
+    "rizador", "pestana", "pestanas", "tenedor", "cuchara", "cucharita", "cuchillo", "cubierto",
+    "cubiertos", "plato", "platos", "vaso", "vasos", "taza", "mug", "bowl", "ensaladera",
+    "copa de vino", "copas de vino", "copa de cristal",
+    # 'fuente' y 'bandeja' solas bloquearían 'fuente de poder' o 'bandeja de impresora'
+    "fuente de servir", "fuente de vidrio", "fuente refractaria", "fuente para horno",
+    "bandeja de servir", "bandeja decorativa", "bandeja circular", "bandeja para horno",
+    "olla", "sarten", "almohada", "cojin", "funda de almohada", "sabana", "edredon", "cubrecama", "frazada", "adorno", "bola arbol", "vela", "florero",
+    "arbol de navidad", "luces navidad", "adorno navidad", "decoracion navidad",
+    "cortina", "toalla",
 ]
 
 # --- Intervalos en segundos (se les suma una variación al azar) ---
@@ -33,6 +42,10 @@ INTERVALOS = {
     "ripley": 240,
     "falabella": 600,     # páginas pesadas: cada 10 min
     "tottus": 1800,
+    "tottusropa": 300,     # Ropa Hombre de tottus.com.pe: solo 2 páginas
+    "columbia": 180,
+    "renzocosta": 180,
+    "gap": 180,
 }
 JITTER = 0.25               # ±25 % de variación al azar en cada espera
 
@@ -41,7 +54,7 @@ JITTER = 0.25               # ±25 % de variación al azar en cada espera
 # Marathon: por cada búsqueda (ya filtradas por talla). Ripley: por categoría.
 # Falabella/Tottus: páginas extra en rotación además de la página 1 de cada búsqueda.
 MAX_PAGINAS = {"platanitos": 6, "levis": 6, "hm": 6, "marathon": 12, "ripley": 3,
-               "falabella": 6, "tottus": 2}
+               "falabella": 6, "tottus": 2, "tottusropa": 1, "columbia": 6, "renzocosta": 3, "gap": 8}
 
 # Detalle de producto en paralelo (para revisar tallas)
 DETALLES_EN_PARALELO = 4

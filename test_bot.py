@@ -139,6 +139,7 @@ check("👉 https://x/a" in texto(o1), "link visible en el mensaje")
 
 # --- Filtro de maquillaje (pasa por notificar() de main.py) ---
 import main
+from tallas import _norm
 
 
 class TiendaFalsa:
@@ -168,6 +169,14 @@ async def probar_filtro():
 enviadas = asyncio.run(probar_filtro())
 check("SYBILLA Brocha de Maquillaje" not in enviadas, f"brocha SYBILLA no pasa: {enviadas}")
 check(enviadas == ["Zapatillas Urbanas Hombre"], f"solo pasan las zapatillas: {enviadas}")
+
+for nombre, bloquea in [("CRATE & BARREL Cuchillo Caesna De Mesa", True), ("MICA Bola Árbol Navidad Clásica 9cm", True),
+                       ("BASEMENT HOME Cojín De Sala Lumbar", True), ("Fuente de servir de vidrio", True),
+                       ("Fuente de Poder 650W 80 Plus", False), ("Bandeja de papel para impresora", False),
+                       ("Polo Manga Corta Hombre", False), ("Polo Navidad Hombre", False),
+                       ("Camiseta Copa América Hombre", False), ("Set 4 Copas de Vino Cristal", True),
+                       ("Luces Navidad 100 Led", True), ("Árbol de Navidad 1.8m", True)]:
+    check(bool(main.EXCLUIR.search(_norm(nombre))) == bloquea, f"filtro de palabras: {nombre}")
 
 # --- Marathon ---
 from tiendas.marathon import descuento_de, leer_tallas
@@ -327,5 +336,136 @@ check(not ll and IMG_VTEX in salida, "simular muestra la imagen en consola")
 larga = Oferta("H&M", "Polera & <b> 🔥 " * 200, "https://x/p", 10.0, 40.0, 75, ["S"], imagen=IMG_VTEX)
 pie = pie_de_foto(larga)
 check(_largo(pie) <= 1024 and "👉 https://x/p" in pie and "…" in pie, f"pie recortado: {_largo(pie)}")
+
+# --- Columbia (Shopify) ---
+import config
+from tiendas.columbia import ofertas_de
+
+
+def variante(talla, precio, antes, hay=True):
+    return {"option1": talla, "price": f"{precio:.2f}", "compare_at_price": antes and f"{antes:.2f}",
+            "available": hay}
+
+
+col_ropa = {"id": 1, "title": "Polar Hombre Basin Trail III", "handle": "polar-basin", "product_type": "Polares",
+            "tags": ["Hombre", "Vestuario"], "images": [{"src": "https://cdn.shopify.com/a.jpg"}],
+            "variants": [variante("S", 60, 200), variante("M", 60, 200, hay=False), variante("L", 60, 200),
+                         variante("XS", 150, 200)]}
+oc = ofertas_de(col_ropa)
+check([(o.tallas, round(o.descuento), o.url, o.imagen) for o in oc]
+      == [(["S"], 70, "https://columbia.pe/products/polar-basin", "https://cdn.shopify.com/a.jpg")],
+      f"columbia ropa: talla S con stock, sin L ni M agotada: {oc}")
+col_zap = {**col_ropa, "title": "Zapatillas Hombre Peakfreak", "product_type": "Zapatillas", "tags": ["Hombre", "Calzado"],
+           "variants": [variante("8", 50, 200), variante("9", 50, 200), variante("7.5", 50, None)]}
+check([o.tallas for o in ofertas_de(col_zap)] == [["8"]], "columbia calzado en talla US")
+check(ofertas_de({**col_ropa, "tags": ["Mujer", "Vestuario"]}) == [], "columbia sin etiqueta Hombre")
+col_mochila = {**col_ropa, "title": "Mochila Atlas", "product_type": "Mochilas", "tags": ["Hombre", "Accesorios"],
+               "variants": [variante("O/S", 30, 120)]}
+check([o.tallas for o in ofertas_de(col_mochila)] == [[]], "columbia accesorio sin talla")
+
+# --- Renzo Costa (VTEX sin orden exacto: recorre todas las páginas) ---
+PAGINAS_RC = [
+    [{"productId": "10", "productName": "Casaca de cuero", "link": "https://rc/a/p", "categories": ["/OUTLET/Hombre/Casacas/"],
+      "items": [sku("M", 100, 80, 5)]}],
+    [{"productId": "11", "productName": "Casaca bomber", "link": "https://rc/b/p", "categories": ["/OUTLET/Hombre/Casacas/"],
+      "items": [sku("M", 100, 25, 5)]}],
+]
+
+
+async def probar_renzo():
+    t = vtex.renzocosta()
+    pedidos = []
+
+    def manejador_rc(req):
+        pedidos.append(str(req.url))
+        n = int(req.url.params["_from"]) // vtex.POR_PAGINA
+        return httpx.Response(200, json=PAGINAS_RC[n] if n < len(PAGINAS_RC) else [])
+
+    t.cli.http = httpx.AsyncClient(base_url=t.base, transport=httpx.MockTransport(manejador_rc))
+    rec = []
+
+    async def notificar(o):
+        rec.append(o)
+
+    await t.buscar(notificar)
+    return rec, pedidos
+
+
+rec_rc, ped_rc = asyncio.run(probar_renzo())
+check([o.nombre for o in rec_rc] == ["Casaca bomber"], f"renzo: sigue tras una página sin ofertas: {rec_rc}")
+check("/outlet/hombre?" in ped_rc[0] and "map=c%2Cc" in ped_rc[0], f"renzo ruta {ped_rc[0]}")
+
+# --- Tottus Ropa Hombre (web propia, mismo formato que Falabella) ---
+from tiendas.falabella import tottus as tienda_tottus, tottus_ropa
+prod_tottus = {"productId": "153542022", "displayName": "Polo Manga Corta Hombre", "brand": "REDWOOD",
+               "url": "https://www.tottus.com.pe/tottus-pe/articulo/153542022/polo", "sellerId": "TOTTUS_PERU",
+               "sellerName": "Tottus", "mediaUrls": ["https://media.tottus.com.pe/tottusPE/43675048_1/public"],
+               "prices": [{"type": "internetPrice", "crossed": False, "price": ["14.90"]},
+                          {"type": "normalPrice", "crossed": True, "price": ["49.90"]}],
+               "variants": [{"type": "COLOR", "options": [{"sizes": [{"value": "M", "available": True},
+                                                                   {"value": "L", "available": True}]}]}]}
+
+
+async def probar_tottus(fabrica):
+    t = fabrica()
+    pedidos = []
+
+    def manejador_t(req):
+        pedidos.append(req.url)
+        res = [prod_tottus] if req.url.host == "www.tottus.com.pe" else []
+        nd = {"props": {"pageProps": {"results": res, "pagination": {"count": len(res), "perPage": 48}}}}
+        return httpx.Response(200, text=f'<script id="__NEXT_DATA__" type="application/json">{json.dumps(nd)}</script>')
+
+    t.cli.http = httpx.AsyncClient(base_url="https://www.falabella.com.pe", transport=httpx.MockTransport(manejador_t))
+    rec = []
+
+    async def notificar(o):
+        rec.append(o)
+
+    await t.buscar(notificar)
+    return rec, pedidos
+
+
+rec_t, ped_t = asyncio.run(probar_tottus(tottus_ropa))
+check([(o.tienda, o.nombre, o.tallas, round(o.descuento), o.imagen) for o in rec_t]
+      == [("Tottus", "REDWOOD Polo Manga Corta Hombre", ["M"], 70, prod_tottus["mediaUrls"][0])], f"tottus ropa hombre {rec_t}")
+web_t = [u for u in ped_t if u.host == "www.tottus.com.pe"]
+check(len(web_t) == 1 and "f.derived.variant.sellerId" not in web_t[0].params, f"tottus.com.pe sin filtro de vendedor: {web_t}")
+_, ped_t2 = asyncio.run(probar_tottus(tienda_tottus))
+check(ped_t2 and all(u.host != "www.tottus.com.pe" and "f.derived.variant.sellerId" in u.params for u in ped_t2),
+      "Tottus en falabella.com.pe sigue aparte y filtrando por vendedor")
+check(config.INTERVALOS["tottusropa"] == 300 and config.INTERVALOS["tottus"] == 1800, "intervalos de Tottus")
+
+# --- GAP (Magento) ---
+from tiendas.gap import leer_listado as gap_listado, tallas_de_ficha as gap_tallas
+TARJETA_GAP = """<li class="item product product-item"><div class="product-item-info">
+<img class="product-image-photo" src="https://www.gap.com.pe/media/catalog/product/8/7/873693_gp00_1_1.jpg?width=348"/>
+<a class="product-item-link" href="https://www.gap.com.pe/jean-slim-soft-hombre-873693-gp00"> Jean Slim Soft Hombre </a>
+<div class="price-box price-final_price" data-product-id="3078203"><span class="normal-price special">
+<span class="price-wrapper" data-price-amount="69.9" data-price-type="finalPrice"><span class="price">S/ 69.90</span></span></span>
+<span class="old-price"><span class="price-wrapper" data-price-amount="279" data-price-type="oldPrice"><span class="price">S/ 279.00</span></span></span>
+</div></div></li>"""
+lg, sig_g = gap_listado(f"<ul>{TARJETA_GAP}{TARJETA_GAP}</ul><li class='pages-item-next'></li>")
+check(len(lg) == 1 and sig_g, "gap dedupe y página siguiente")
+check((lg[0]["nombre"], lg[0]["precio"], lg[0]["antes"], round(lg[0]["descuento"]), lg[0]["id"])
+      == ("Jean Slim Soft Hombre", 69.9, 279.0, 75, "3078203") and lg[0]["imagen"].endswith("width=348"), f"gap tarjeta {lg}")
+
+
+def cfg_gap(pid, codigo, opciones):
+    return {"attributes": {"666": {"code": codigo, "label": "Tallas", "options": [
+        {"label": e, "products": ["1"] if hay else []} for e, hay in opciones]}}, "productId": pid}
+
+
+principal = json.dumps(cfg_gap("3078203", "size_pants", [("29-30", True), ("30-30", True), ("30-32", False)]))
+relacionado = json.dumps(cfg_gap("999", "size_pants", [("30-32", True)]))
+FICHA_GAP = ('<script type="text/x-magento-init">{"[data-role=swatch-options]": '
+             '{"Magento_Swatches/js/swatch-renderer": {"jsonConfig": ' + principal + '}}}</script>'
+             '<script>{"jsonConfig": ' + relacionado + '}</script>')
+tg = gap_tallas(FICHA_GAP, "3078203")
+check(tg == ["29W X 30L", "30W X 30L"], f"gap tallas con stock del producto (no de los relacionados): {tg}")
+check([t for t in tg if talla_sirve(t, "pantalon")] == ["30W X 30L"], "gap cintura 30")
+check(gap_tallas(FICHA_GAP, "1") is None, "gap ficha sin configuración")
+check(gap_tallas('{"jsonConfig": ' + json.dumps(cfg_gap("5", "size_clothes", [("S", True), ("M", False)])) + '}', "5") == ["S"],
+      "gap tallas de ropa")
 
 print(f"\n{ok} pruebas OK, {fail} fallas")
