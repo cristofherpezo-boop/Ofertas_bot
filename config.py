@@ -29,7 +29,7 @@ EXCLUIR_PALABRAS = [
     "fuente de servir", "fuente de vidrio", "fuente refractaria", "fuente para horno",
     "bandeja de servir", "bandeja decorativa", "bandeja circular", "bandeja para horno",
     "olla", "sarten", "almohada", "cojin", "funda de almohada", "sabana", "edredon", "cubrecama", "frazada", "adorno", "bola arbol", "vela", "florero",
-    "arbol de navidad", "luces navidad", "adorno navidad", "decoracion navidad",
+    "arbol de navidad", "arbol navidad", "luces navidad", "adorno navidad", "decoracion navidad",
     "cortina", "toalla",
 ]
 

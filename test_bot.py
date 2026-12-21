@@ -175,7 +175,8 @@ for nombre, bloquea in [("CRATE & BARREL Cuchillo Caesna De Mesa", True), ("MICA
                        ("Fuente de Poder 650W 80 Plus", False), ("Bandeja de papel para impresora", False),
                        ("Polo Manga Corta Hombre", False), ("Polo Navidad Hombre", False),
                        ("Camiseta Copa América Hombre", False), ("Set 4 Copas de Vino Cristal", True),
-                       ("Luces Navidad 100 Led", True), ("Árbol de Navidad 1.8m", True)]:
+                       ("Luces Navidad 100 Led", True), ("Árbol de Navidad 1.8m", True),
+                       ("MICA Luces para Árbol Navidad 100 Led 5m", True)]:
     check(bool(main.EXCLUIR.search(_norm(nombre))) == bloquea, f"filtro de palabras: {nombre}")
 
 # --- Marathon ---
