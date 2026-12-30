@@ -46,15 +46,22 @@ INTERVALOS = {
     "columbia": 180,
     "renzocosta": 180,
     "gap": 180,
+    "promart": 120,
+    "coolbox": 120,
+    "tommy": 300,
+    "plazavea": 300,
+    "nike": 300,
 }
 JITTER = 0.25               # ±25 % de variación al azar en cada espera
 
 # Páginas máximas por vuelta.
 # Platanitos, Levi's, H&M: listas ordenadas por descuento, se corta al bajar del mínimo.
 # Marathon: por cada búsqueda (ya filtradas por talla). Ripley: por categoría.
+# Nike: por sección (calzado y ropa), en rotación. Tommy: ver 'rotar' en tiendas/vtex_propia.py.
 # Falabella/Tottus: páginas extra en rotación además de la página 1 de cada búsqueda.
 MAX_PAGINAS = {"platanitos": 6, "levis": 6, "hm": 6, "marathon": 12, "ripley": 3,
-               "falabella": 6, "tottus": 2, "tottusropa": 1, "columbia": 6, "renzocosta": 3, "gap": 8}
+               "falabella": 6, "tottus": 2, "tottusropa": 1, "columbia": 6, "renzocosta": 3, "gap": 8,
+               "promart": 6, "coolbox": 6, "plazavea": 3, "nike": 2}
 
 # Detalle de producto en paralelo (para revisar tallas)
 DETALLES_EN_PARALELO = 4

@@ -469,4 +469,127 @@ check(gap_tallas(FICHA_GAP, "1") is None, "gap ficha sin configuración")
 check(gap_tallas('{"jsonConfig": ' + json.dumps(cfg_gap("5", "size_clothes", [("S", True), ("M", False)])) + '}', "5") == ["S"],
       "gap tallas de ropa")
 
+# --- Tommy, Plaza Vea, Promart y Coolbox (VTEX, solo vendedor propio) ---
+from tiendas import vtex_propia as vp
+from tiendas import nike as nk
+
+for cat, nom, esperado in [
+    ("/Hombre/Ropa/Camisas/", "CAMISA M/L M TOMMY STRETCH OG OXFORD LS R TH", "ropa"),
+    ("/Hombre/Calzado/Zapatillas/", "ZAPATILLAS IM TUSCAN 14 TH", "calzado"),
+    ("/Hombre/Ropa/Jeans/", "JEAN ARLO SLIM BI0152 TH", "pantalon"),
+    ("/Hombre/Accesorios/Medias/", "MEDIAS TH", "otro"),
+    ("/Vestuario/Ropa Bebé Niño/Polos y Camisas Bebé Niño/", "Polo Manga Larga de Rayas", "excluir"),
+    ("/Deportes/Accesorios deportivos/", "Polo Deportivo Mujer", "excluir"),
+    ("/Ferretería/Accesorios de fijación/Tornillos para madera/", "Tornillo Cabeza Phillips", "otro"),
+    ("/Tecnología/Audio/Parlantes/", "Soporte slide para parlante", "otro"),
+    ("/Organización/Organizadores de zapatos/", "Caja organizadora de tela Grande 31x31", "otro"),
+    ("/Ferretería/Seguridad/", "Zapato de seguridad T40", "calzado"),
+]:
+    check(vp.tipo_de(cat, nom) == esperado, f"tipo_de {nom!r}: {vp.tipo_de(cat, nom)} != {esperado}")
+
+
+def vprod(pid, nombre, cat, *skus):
+    items = []
+    for talla, antes, precio, stock, vendedor in skus:
+        it = {"name": nombre, "images": [{"imageUrl": f"https://img/{pid}.jpg"}], "sellers": [
+            {"sellerId": vendedor, "sellerName": vendedor,
+             "commertialOffer": {"ListPrice": antes, "Price": precio, "AvailableQuantity": stock}}]}
+        if talla:
+            it.update({"variations": ["Talla", "Color"], "Talla": [talla], "Color": ["S"]})
+        items.append(it)
+    return {"productId": pid, "productName": nombre, "categories": [cat], "link": f"https://t/{pid}/p", "items": items}
+
+
+PARLANTE = vprod("1", "Parlante RED BULL SK400", "/Tecnología/Audio/Parlantes/", ("", 1399.0, 299.0, 3, "1"))
+vea = vp.plazavea()
+o = vea.ofertas_de(PARLANTE)
+check([(x.precio, x.precio_antes, round(x.descuento), x.tallas, x.imagen) for x in o]
+      == [(299.0, 1399.0, 79, [], "https://img/1.jpg")], f"plazavea parlante {o}")
+ZAP = "Zapatillas Deportivas arcos SINGULAR Hombre"
+o = vea.ofertas_de(vprod("2", ZAP, "/Calzado/Hombre/Zapatillas Deportivas Hombre/", ("41", 100, 20, 5, "1"),
+                         ("40", 100, 20, 5, "1"), ("39", 100, 20, 5, "1")))
+check([x.tallas for x in o] == [["40"]], f"plazavea calzado 40 {o}")
+CAT_POLO = "/Vestuario/Ropa Hombre/Polos Hombre/"
+for motivo, p in [
+    ("otro vendedor", vprod("3", "Parlante", "/Tecnología/Audio/", ("", 100, 10, 5, "Tecnodrome"))),
+    ("sin stock", vprod("4", "Parlante", "/Tecnología/Audio/", ("", 100, 10, 0, "1"))),
+    ("precio 0", vprod("5", "Cortador", "/Tecnología/Audio/", ("", 0.0, 0.0, 15, "1"))),
+    ("menos de 70 %", vprod("6", "Vinera", "/Electrohogar/", ("", 100, 32, 5, "1"))),
+    ("talla L (color 'S' no cuenta)", vprod("7", "Polo Manga Corta", CAT_POLO, ("L", 100, 10, 5, "1"))),
+    ("mujer", vprod("8", "Zapatillas kitty Mujer", "/Calzado/Mujer/", ("40", 100, 10, 5, "1"))),
+    ("cuidado personal", vprod("9", "Secadora", "/Electrohogar/Cuidado Personal/", ("", 100, 10, 5, "1"))),
+]:
+    check(vea.ofertas_de(p) == [], f"plazavea debe descartar: {motivo}")
+o = vp.tommy().ofertas_de(vprod("10", "JEAN RYAN SLIM", "/Hombre/Ropa/Jeans/", ("30/32", 400, 100, 5, "1"), ("32/32", 400, 100, 5, "1")))
+check([x.tallas for x in o] == [["30/32"]], "tommy cintura 30")
+o = vp.tommy().ofertas_de(vprod("11", "CORREA TH", "/Hombre/Accesorios/Correas/", ("95", 200, 50, 5, "1")))
+check([x.tallas for x in o] == [["95"]], "tommy accesorio sin filtro de talla")
+check(len(vp.coolbox().ofertas_de(vprod("12", "Zapatilla smart", "/Moda/", ("", 100, 10, 5, "1")))) == 1, "coolbox sin filtro de talla")
+
+
+async def probar_propia(tienda, vueltas, pagina):
+    pedidas = []
+
+    def manejar(req):
+        n = int(req.url.params["_from"]) // (int(req.url.params["_to"]) - int(req.url.params["_from"]) + 1)
+        pedidas.append((tuple(req.url.params.get_list("fq")), n))
+        return pagina(req, n)
+    tienda.cli.http = httpx.AsyncClient(base_url="https://t", transport=httpx.MockTransport(manejar))
+    enviadas = []
+
+    async def notificar(of):
+        enviadas.append(of)
+    real, vp.asyncio.sleep = asyncio.sleep, (lambda s: real(0))
+    try:
+        for _ in range(vueltas):
+            await tienda.buscar(notificar)
+    finally:
+        vp.asyncio.sleep = real
+    return pedidas, enviadas
+
+
+def paginas_promart(req, n):
+    d = [10, 20, 60][n]
+    return httpx.Response(206, headers={"resources": f"{n*50}-{n*50+49}/18649"}, json=[
+        vprod(f"a{n}", "Tornillo", "/Ferretería/", ("", 100, 25, 5, "1")) if n < 2 else vprod("z", "Tornillo", "/Ferretería/", ("", 100, d, 5, "1")),
+        vprod(f"b{n}", "Armella", "/Ferretería/", ("", 100, d, 5, "1"))])
+
+
+ped, env = asyncio.run(probar_propia(vp.promart(), 1, paginas_promart))
+check(ped == [(("sellerId:1",), n) for n in (0, 1, 2)], f"promart corta al bajar de 70 %: {ped}")
+check([o.id for o in env] == ["b0", "a0", "b1", "a1"], f"promart mayor descuento primero {[o.id for o in env]}")
+
+ped, _ = asyncio.run(probar_propia(vp.tommy(), 2, lambda req, n: httpx.Response(
+    206, headers={"resources": "0-19/150"}, json=[vprod("a", "POLO", "/Hombre/Ropa/Polos/", ("M", 100, 70, 5, "1"))])))
+check([n for _, n in ped] == [0, 1, 2, 3, 4, 5, 0, 6, 7, 1, 2, 3], f"tommy página 1 y rotación: {[n for _, n in ped]}")
+
+ped, env = asyncio.run(probar_propia(vp.plazavea(), 1, lambda req, n: httpx.Response(500) if "C:679" in req.url.params.get_list("fq")
+    else httpx.Response(206, headers={"resources": "0-0/1"}, json=[PARLANTE] if "C:678" in req.url.params.get_list("fq") else [])))
+check([o.id for o in env] == ["1"] and ped[-1][0][0] == "C:620", "plazavea: una categoría caída no frena al resto")
+
+# --- Nike: tarjeta y ficha reales ---
+TARJETA_NIKE = """<span class="result-count">(220)</span><div class="product-tile"><div class="image-container">
+<a class="js-product-tile-link" href="/nike-killshot2-prm-zapatilla-para-hombre/IM4842-099.html"><img class="tile-image"
+src="https://www.nike.com.pe/dw/image/v2/x.jpg?sw=360&amp;sh=360"></a></div><h2 class="product-title">Nike Killshot 2 PRM</h2>
+<h3 class="product-subtitle">Zapatilla para hombre</h3><div class="price"><span><span class="sales"><span class="value" content="195.96">
+S/ 195.96 </span></span><del><span class="strike-through list salesWithOut"><span class="value" content="195.96"> S/ 1,489.90 </span>
+</span></del></span></div></div>"""
+ln, tot = nk.leer_listado(TARJETA_NIKE)
+check(tot == 220 and [(p["id"], p["precio"], p["antes"], round(p["descuento"]), p["nombre"]) for p in ln]
+      == [("IM4842-099", 195.96, 1489.9, 87, "Nike Killshot 2 PRM - Zapatilla para hombre")], f"nike tarjeta {ln}")
+check(ln[0]["imagen"].endswith("sw=800&sh=800") and ln[0]["url"].startswith("https://www.nike.com.pe/nike-kill"), "nike imagen y url")
+
+
+def boton(t, hay=True):
+    return f'<button class="size-attribute swatchable {"selectable" if hay else "unselectable"}"><span class="size-value">{t}</span></button>'
+
+
+tn = nk.tallas_de_ficha(boton("H 6 / M 7.5", False) + boton("H 6.5 / M 8") + boton("H 7.5 / M 9"), "calzado")
+check(tn == ["US 6.5", "US 7.5"], f"nike tallas de hombre con stock {tn}")
+check([t for t in tn if talla_sirve(t, "calzado")] == ["US 7.5"], "nike: 'M 8' es talla de mujer, no cuenta")
+check(nk.tallas_de_ficha(boton("S") + boton("M", False) + boton("2XL"), "ropa") == ["S", "2XL"], "nike tallas de ropa")
+check([nk.tipo_de("ropa", "Nike - Shorts tejidos para hombre"), nk.tipo_de("ropa", "Nike - Conjunto para hombre"),
+       nk.tipo_de("calzado", "Nike Total 90 - Tacos"), nk.tipo_de("calzado", "Nike - Zapatillas para mujer")]
+      == ["pantalon", "ropa", "calzado", "excluir"], "nike tipos")
+
 print(f"\n{ok} pruebas OK, {fail} fallas")
