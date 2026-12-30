@@ -591,9 +591,9 @@ ped, env = asyncio.run(probar_propia(vp.plazavea(), 1, lambda req, n: httpx.Resp
 check([o.id for o in env] == ["1"] and ped[-1][0][0] == "C:620", "plazavea: una categoría caída no frena al resto")
 
 # --- Palabras de vajilla: no se aplican a electrodomésticos ---
-async def pasa_filtro(oferta):
+async def pasa_filtro(oferta, clave_tienda="x"):
     class T:
-        clave = nombre = "x"
+        clave = nombre = clave_tienda
 
         async def buscar(self, notificar):
             await notificar(oferta)
@@ -623,6 +623,20 @@ for tienda, nom, ruta, pasa in [
 from tallas import es_electro
 check([es_electro(*x) for x in [("falabella", "G14030617"), ("falabella", "G21010703"), ("falabella", None), ("hm", "G14")]]
       == [True, False, False, False], "es_electro Falabella y tiendas sin lista")
+
+# --- Precio original mínimo: solo Promart ---
+for tienda, nom, antes, precio, pasa in [
+    (vp.promart(), "Lapiz Limpiador Audifonos", 9.9, 1.0, False),
+    (vp.promart(), "Soporte para Celular", 9.9, 1.5, False),
+    (vp.promart(), "Rack para TV", 199.0, 49.75, True),
+    (vp.promart(), "Justo en el mínimo", 50.0, 10.0, True),
+    (vp.promart(), "Casi en el mínimo", 49.9, 4.9, False),
+    (vp.coolbox(), "Case para iPhone", 9.9, 1.98, True),
+]:
+    p = {**vprod("m", nom, "/x/", ("", antes, precio, 5, "1")), "categoriesIds": ["/804/837/1/"]}
+    ofs = tienda.ofertas_de(p)
+    check(len(ofs) == 1 and asyncio.run(pasa_filtro(ofs[0], tienda.clave)) == pasa,
+          f"precio mínimo {tienda.nombre} {nom} {antes}: esperado {pasa}")
 
 # --- Nike: tarjeta y ficha reales ---
 TARJETA_NIKE = """<span class="result-count">(220)</span><div class="product-tile"><div class="image-container">

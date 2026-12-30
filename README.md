@@ -17,7 +17,7 @@ Te avisa por Telegram cuando algo tiene **70 % de descuento o más** y hay **sto
 | GAP | Sale de hombre (tallas desde la ficha) | ~3 min |
 | Tommy Hilfiger | Todo lo de hombre; accesorios sin filtro de talla | ~5 min (completa en ~1 h) |
 | Plaza Vea | Moda de hombre + tecnología, electro, deportes, juguetes y otras, **solo vendido por Plaza Vea** | ~5 min |
-| Promart | Solo tecnología, electrodomésticos, muebles y colchones, iluminación y smart home (`PROMART_CATEGORIAS` en `config.py`), **solo vendido por Promart** | ~2 min (completa en ~45 min) |
+| Promart | Solo tecnología, electrodomésticos, muebles y colchones, iluminación y smart home (`PROMART_CATEGORIAS` en `config.py`), con precio original desde S/ 50 (`PRECIO_ANTES_MINIMO`), **solo vendido por Promart** | ~2 min (completa en ~45 min) |
 | Coolbox | Toda la tienda sin filtro de talla, **solo vendido por Coolbox** | ~2 min |
 | Nike | Ofertas de hombre: calzado y ropa | ~5 min (completa en ~15 min) |
 

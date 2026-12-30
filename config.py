@@ -10,6 +10,10 @@ MIN_DESCUENTO = 70          # % mínimo para avisar
 URGENTE = 90                # desde aquí: 🚨 prioridad máxima, con sonido
 ALTO = 80                   # desde aquí: 🔥 con sonido. Debajo: aviso silencioso
 
+# Precio original (el tachado) mínimo en soles, por tienda. Si es menor, no se avisa aunque
+# tenga 90 %. Las tiendas que no están aquí no tienen mínimo.
+PRECIO_ANTES_MINIMO = {"promart": 50}
+
 # --- Tus tallas ---
 TALLAS_ROPA = {"S", "M", "S/M"}
 TALLAS_PANTALON = {"30"}            # cintura 30 (30W, 30/32, 30x30...)

@@ -28,6 +28,8 @@ async def vigilar(tienda, tg: Telegram, vistos: Vistos, lock: asyncio.Lock, una_
     bloqueada = False
 
     async def notificar(oferta):
+        if oferta.precio_antes < config.PRECIO_ANTES_MINIMO.get(tienda.clave, 0):
+            return
         if (EXCLUIR_ELECTRO if oferta.electro else EXCLUIR).search(_norm(oferta.nombre)):
             return
         async with lock:
