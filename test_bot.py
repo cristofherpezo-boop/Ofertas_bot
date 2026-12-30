@@ -548,16 +548,39 @@ async def probar_propia(tienda, vueltas, pagina):
     return pedidas, enviadas
 
 
+def pmprod(pid, nombre, ruta, vendedor="1"):
+    return {**vprod(pid, nombre, "/x/", ("", 100, 10, 5, vendedor)), "categoriesIds": [ruta, "/x/"]}
+
+
+pm = vp.promart()
+for nom, ruta, pasa in [
+    ("Televisor 55", "/804/806/1149/", True), ("Laptop", "/804/837/844/", True),
+    ("Refrigeradora", "/599/603/814/", True), ("Aspiradora", "/599/602/611/", True),
+    ("Silla Gamer", "/890/391/1255/", True), ("Colchón Queen", "/1075/1078/1085/", True),
+    ("Foco LED", "/18/300/307/", True), ("Cámara de seguridad", "/653/982/984/", True),
+    ("Enchufe Inteligente", "/653/655/993/", True), ("Timbre Wifi", "/653/982/671/", True),
+    ("Enchufe Schuko", "/653/655/993/", False), ("Detector de humo", "/653/982/1031/", False),
+    ("Tornillo", "/16/1/575/", False), ("Cerradura Inteligente", "/16/456/566/", False),
+    ("Tubo", "/629/634/650/", False), ("Cemento", "/15/180/", False), ("Látex", "/19/353/", False),
+    ("Toallero Smart", "/687/1555/1558/", False), ("Porcelanato", "/21/156/", False),
+    ("Secadora de cabello", "/599/1171/1174/", False), ("Edredón", "/1075/1067/1071/", False),
+    ("Televisor sin categoría", "", False), ("Código parecido", "/180/1/", False),
+]:
+    check(bool(pm.ofertas_de(pmprod("p", nom, ruta))) == pasa, f"promart {nom} {ruta}: debe {'pasar' if pasa else 'descartarse'}")
+check(pm.ofertas_de(pmprod("p", "Televisor", "/804/806/1149/", "otro")) == [], "promart sin marketplace")
+check(len(vp.coolbox().ofertas_de(pmprod("c", "Tornillo", "/16/1/575/"))) == 1, "coolbox sigue con toda la tienda")
+
+
 def paginas_promart(req, n):
-    d = [10, 20, 60][n]
-    return httpx.Response(206, headers={"resources": f"{n*50}-{n*50+49}/18649"}, json=[
-        vprod(f"a{n}", "Tornillo", "/Ferretería/", ("", 100, 25, 5, "1")) if n < 2 else vprod("z", "Tornillo", "/Ferretería/", ("", 100, d, 5, "1")),
-        vprod(f"b{n}", "Armella", "/Ferretería/", ("", 100, d, 5, "1"))])
+    return httpx.Response(206, headers={"resources": "0-49/200"}, json=[pmprod(f"t{n}", "Tornillo", "/16/1/575/"),
+                                                                        pmprod(f"v{n}", "Televisor", "/804/806/1149/")])
 
 
 ped, env = asyncio.run(probar_propia(vp.promart(), 1, paginas_promart))
-check(ped == [(("sellerId:1",), n) for n in (0, 1, 2)], f"promart corta al bajar de 70 %: {ped}")
-check([o.id for o in env] == ["b0", "a0", "b1", "a1"], f"promart mayor descuento primero {[o.id for o in env]}")
+RUTAS_PM = ["/804/", "/599/", "/890/", "/1075/1077/", "/1075/1078/", "/1075/1823/", "/1075/1830/", "/18/",
+            "/653/655/", "/653/982/", "/653/998/"]
+check(ped == [((f"C:{r}", "sellerId:1"), n) for r in RUTAS_PM for n in (0, 1)], f"promart una consulta por ruta, página 1 y rotación: {ped}")
+check({o.id for o in env} == {"v0", "v1"}, f"promart solo categorías permitidas {[o.id for o in env]}")
 
 ped, _ = asyncio.run(probar_propia(vp.tommy(), 2, lambda req, n: httpx.Response(
     206, headers={"resources": "0-19/150"}, json=[vprod("a", "POLO", "/Hombre/Ropa/Polos/", ("M", 100, 70, 5, "1"))])))
@@ -566,6 +589,40 @@ check([n for _, n in ped] == [0, 1, 2, 3, 4, 5, 0, 6, 7, 1, 2, 3], f"tommy pági
 ped, env = asyncio.run(probar_propia(vp.plazavea(), 1, lambda req, n: httpx.Response(500) if "C:679" in req.url.params.get_list("fq")
     else httpx.Response(206, headers={"resources": "0-0/1"}, json=[PARLANTE] if "C:678" in req.url.params.get_list("fq") else [])))
 check([o.id for o in env] == ["1"] and ped[-1][0][0] == "C:620", "plazavea: una categoría caída no frena al resto")
+
+# --- Palabras de vajilla: no se aplican a electrodomésticos ---
+async def pasa_filtro(oferta):
+    class T:
+        clave = nombre = "x"
+
+        async def buscar(self, notificar):
+            await notificar(oferta)
+
+    class V:
+        def es_nueva(self, o): return True
+        def marcar(self, o): pass
+
+    class G:
+        n = 0
+        async def oferta(self, o): self.n += 1
+    g = G()
+    await main.vigilar(T(), g, V(), asyncio.Lock(), True)
+    return g.n == 1
+
+for tienda, nom, ruta, pasa in [
+    (vp.promart(), "Olla Arrocera Thomas", "/599/602/616/", True),
+    (vp.promart(), "Licuadora Taurus - Vasos de 600ml", "/599/602/615/", True),
+    (vp.promart(), "Cafetera de 12 Tazas", "/599/602/800/", True),
+    (vp.promart(), "Rack con platos", "/804/806/398/", False),
+    (vp.promart(), "Cafetera con cuchara", "/599/602/800/", False),
+    (vp.plazavea(), "Olla Arrocera", "/679/694/1/", True), (vp.plazavea(), "Olla", "/681/699/1/", False),
+    (vp.coolbox(), "Olla Arrocera", "/76/409/139/", True), (vp.coolbox(), "Olla", "/76/465/", False),
+]:
+    ofs = tienda.ofertas_de(pmprod("e", nom, ruta))
+    check(len(ofs) == 1 and asyncio.run(pasa_filtro(ofs[0])) == pasa, f"vajilla {tienda.nombre} {nom} {ruta}: esperado {pasa}")
+from tallas import es_electro
+check([es_electro(*x) for x in [("falabella", "G14030617"), ("falabella", "G21010703"), ("falabella", None), ("hm", "G14")]]
+      == [True, False, False, False], "es_electro Falabella y tiendas sin lista")
 
 # --- Nike: tarjeta y ficha reales ---
 TARJETA_NIKE = """<span class="result-count">(220)</span><div class="product-tile"><div class="image-container">

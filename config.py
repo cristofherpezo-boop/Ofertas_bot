@@ -33,6 +33,50 @@ EXCLUIR_PALABRAS = [
     "cortina", "toalla",
 ]
 
+# Estas palabras de cocina/vajilla NO se aplican a electrodomésticos ('Olla arrocera',
+# 'Cafetera 12 tazas'). En el resto de categorías siguen bloqueando igual.
+PALABRAS_NO_ELECTRO = {"olla", "vaso", "vasos", "taza", "mug", "plato", "platos", "bowl", "sarten"}
+# Qué es electrodoméstico en cada tienda: inicio del código de categoría que devuelve.
+ELECTRO_CATEGORIAS = {
+    "promart": ["/599/"],       # Electrohogar
+    "plazavea": ["/679/"],      # Electrohogar
+    "coolbox": [                # dentro de Hogar (/76/), sin Menaje y Utensilios (/76/465/)
+        "/76/94/", "/76/95/", "/76/135/", "/76/185/", "/76/409/", "/76/466/", "/76/475/",
+        "/76/700/", "/76/746/", "/76/902/"],
+    "falabella": ["G14"],       # GSCCategoryId
+}
+
+# --- Promart: LISTA DE CATEGORÍAS PERMITIDAS (todo lo demás se descarta) ---
+# Son las rutas de códigos que devuelve la tienda; cada una incluye sus subcategorías.
+PROMART_CATEGORIAS = {
+    "Electro y tecnología": [
+        "/804/",            # Tecnología: TV y video, audio, telefonía, cómputo, videojuegos, cámaras
+    ],
+    "Electrodomésticos": [
+        "/599/",            # Electrohogar: refrigeración, lavado, cocinas, microondas, aspiradoras...
+    ],
+    "Muebles y colchones": [
+        "/890/",            # Muebles (incluye sillas de oficina /890/391/893/ y gamer /890/391/1255/)
+        "/1075/1077/",      # Camas
+        "/1075/1078/",      # Colchones
+        "/1075/1823/",      # Juegos de dormitorio
+        "/1075/1830/",      # Camas funcionales y bases
+    ],
+    "Iluminación y smart home": [
+        "/18/",             # Iluminación: focos, lámparas, tiras LED...
+        "/653/982/984/",    # Electricidad > Seguridad > Cámaras de seguridad
+    ],
+}
+PROMART_EXCLUIDAS = ["/599/1171/"]     # Electrohogar > Cuidado personal
+# Categorías donde lo inteligente está mezclado con material eléctrico común:
+# solo pasa si además el nombre indica que es inteligente.
+PROMART_SOLO_INTELIGENTE = [
+    "/653/655/",            # Interruptores y tomacorrientes (enchufes, placas, adaptadores)
+    "/653/982/",            # Seguridad (alarmas, sensores, timbres, videoporteros)
+    "/653/998/",            # Extensiones
+]
+PALABRAS_INTELIGENTE = ["inteligente", "smart", "wifi", "wi-fi", "alexa", "zigbee", "tuya"]
+
 # --- Intervalos en segundos (se les suma una variación al azar) ---
 INTERVALOS = {
     "platanitos": 75,
@@ -57,11 +101,12 @@ JITTER = 0.25               # ±25 % de variación al azar en cada espera
 # Páginas máximas por vuelta.
 # Platanitos, Levi's, H&M: listas ordenadas por descuento, se corta al bajar del mínimo.
 # Marathon: por cada búsqueda (ya filtradas por talla). Ripley: por categoría.
-# Nike: por sección (calzado y ropa), en rotación. Tommy: ver 'rotar' en tiendas/vtex_propia.py.
+# Promart y Tommy: ver 'rotar' en tiendas/vtex_propia.py.
+# Nike: por sección (calzado y ropa), en rotación.
 # Falabella/Tottus: páginas extra en rotación además de la página 1 de cada búsqueda.
 MAX_PAGINAS = {"platanitos": 6, "levis": 6, "hm": 6, "marathon": 12, "ripley": 3,
                "falabella": 6, "tottus": 2, "tottusropa": 1, "columbia": 6, "renzocosta": 3, "gap": 8,
-               "promart": 6, "coolbox": 6, "plazavea": 3, "nike": 2}
+               "coolbox": 6, "plazavea": 3, "nike": 2}
 
 # Detalle de producto en paralelo (para revisar tallas)
 DETALLES_EN_PARALELO = 4

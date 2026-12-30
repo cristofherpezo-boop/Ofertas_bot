@@ -12,7 +12,7 @@ import re
 import config
 from avisos import Oferta
 from red import Cliente
-from tallas import talla_sirve, tipo_producto
+from tallas import es_electro, talla_sirve, tipo_producto
 
 log = logging.getLogger("falabella")
 BASE = "https://www.falabella.com.pe"
@@ -156,7 +156,8 @@ class TiendaFalabella:
             ofertas.append(Oferta(tienda=self.nombre, nombre=f"{x.get('brand', '')} {x.get('displayName', '')}".strip(),
                                   url=x.get("url", ""), precio=final, precio_antes=antes,
                                   descuento=d, tallas=mias, id=str(x.get("productId", "")),
-                                  imagen=imagen_de(x)))
+                                  imagen=imagen_de(x),
+                                  electro=es_electro(self.clave, x.get("GSCCategoryId"))))
         for o in sorted(ofertas, key=lambda o: -o.descuento):
             await notificar(o)
 

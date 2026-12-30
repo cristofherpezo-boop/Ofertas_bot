@@ -30,6 +30,7 @@ class Oferta:
     tallas: list = field(default_factory=list)   # tallas tuyas con stock ('' si no aplica)
     id: str = ""
     imagen: str = ""      # URL de la primera imagen (opcional)
+    electro: bool = False   # electrodoméstico: no se le aplican las palabras de vajilla
 
     def claves(self) -> list:
         # Por ID/link y también por nombre: así un mismo producto publicado

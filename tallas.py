@@ -15,6 +15,11 @@ def _patron(palabras):
     return re.compile(r"\b(" + "|".join(re.escape(p) for p in palabras) + r")(s|es)?\b")
 
 
+def es_electro(clave_tienda: str, codigo: str) -> bool:
+    """¿El código de categoría que devuelve la tienda es de electrodomésticos?"""
+    return (codigo or "").startswith(tuple(config.ELECTRO_CATEGORIAS.get(clave_tienda, ())))
+
+
 EXCLUIR = _patron(["nino", "nina", "infantil", "bebe", "kids", "junior", "mujer", "dama",
                    "girl", "boy"])
 CALZADO = _patron(["zapato", "zapatilla", "sandalia", "calzado", "pantufla", "bota", "botin",

@@ -21,13 +21,14 @@ from tiendas import TODAS
 
 log = logging.getLogger("bot")
 EXCLUIR = _patron(config.EXCLUIR_PALABRAS)
+EXCLUIR_ELECTRO = _patron([p for p in config.EXCLUIR_PALABRAS if p not in config.PALABRAS_NO_ELECTRO])
 
 
 async def vigilar(tienda, tg: Telegram, vistos: Vistos, lock: asyncio.Lock, una_vez: bool):
     bloqueada = False
 
     async def notificar(oferta):
-        if EXCLUIR.search(_norm(oferta.nombre)):
+        if (EXCLUIR_ELECTRO if oferta.electro else EXCLUIR).search(_norm(oferta.nombre)):
             return
         async with lock:
             if not vistos.es_nueva(oferta):

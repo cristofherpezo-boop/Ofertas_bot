@@ -10,7 +10,7 @@ import httpx
 import config
 from avisos import Oferta
 from red import Cliente
-from tallas import EXCLUIR, _norm, talla_sirve, tipo_producto
+from tallas import EXCLUIR, _norm, _patron, es_electro, talla_sirve, tipo_producto
 from tiendas.vtex import _talla_de, imagen_de
 
 log = logging.getLogger("vtex")
@@ -48,12 +48,28 @@ def talla_de(item: dict) -> str:
     return ""
 
 
+INTELIGENTE = _patron(config.PALABRAS_INTELIGENTE)
+
+
+def permitida_promart(p: dict) -> bool:
+    """Decide por la ruta de códigos de categoría que devuelve la tienda. Sin categoría, no pasa."""
+    ruta = (p.get("categoriesIds") or [""])[0]
+    if any(ruta.startswith(c) for c in config.PROMART_EXCLUIDAS):
+        return False
+    if any(ruta.startswith(c) for cs in config.PROMART_CATEGORIAS.values() for c in cs):
+        return True
+    return (any(ruta.startswith(c) for c in config.PROMART_SOLO_INTELIGENTE)
+            and bool(INTELIGENTE.search(_norm(p.get("productName", "")))))
+
+
 class TiendaVTEXPropia:
-    def __init__(self, clave, nombre, base, consultas, sin_tallas=False, excluir_categorias=()):
+    def __init__(self, clave, nombre, base, consultas, sin_tallas=False, excluir_categorias=(),
+                 permitida=None):
         self.clave, self.nombre = clave, nombre
         self.consultas = consultas
         self.sin_tallas = sin_tallas
         self.excluir_categorias = excluir_categorias
+        self.permitida = permitida      # función producto -> bool; None: se aceptan todas
         self.cli = Cliente(nombre, base)
         self.cursores = {c["etiqueta"]: 1 for c in consultas}
 
@@ -76,7 +92,8 @@ class TiendaVTEXPropia:
                 if (co.get("AvailableQuantity") or 0) <= 0:
                     motivo = motivo or "sin stock"
                     continue
-                if tipo == "excluir" or any(x in _norm(cat) for x in self.excluir_categorias):
+                if (tipo == "excluir" or any(x in _norm(cat) for x in self.excluir_categorias)
+                        or (self.permitida and not self.permitida(p))):
                     motivo = f"categoría {cat}"
                     continue
                 talla = talla_de(it)
@@ -90,7 +107,8 @@ class TiendaVTEXPropia:
             log.debug("DESCARTADA %s | %s | %s", self.nombre, nombre, motivo)
         return [Oferta(tienda=self.nombre, nombre=nombre, url=p.get("link", ""), precio=pr,
                        precio_antes=lp, descuento=(1 - pr / lp) * 100, tallas=tallas,
-                       id=str(p.get("productId", "")), imagen=imagen_de(p))
+                       id=str(p.get("productId", "")), imagen=imagen_de(p),
+                       electro=es_electro(self.clave, (p.get("categoriesIds") or [""])[0]))
                 for (pr, lp), tallas in grupos.items()]
 
     @staticmethod
@@ -167,8 +185,14 @@ def plazavea():
 
 
 def promart():
-    return TiendaVTEXPropia("promart", "Promart", "https://www.promart.pe",
-                            [consulta("Todo", f"sellerId:{VENDEDOR_PROPIO}")])
+    # Una consulta por ruta: si se juntan varias en un mismo fq, la API solo usa la última.
+    # El orden por descuento no es exacto: página 1 y rotación.
+    rutas = [r for rs in config.PROMART_CATEGORIAS.values() for r in rs] + config.PROMART_SOLO_INTELIGENTE
+    rutas = [r for r in rutas if not any(r != x and r.startswith(x) for x in rutas)]   # sin repetir subcategorías
+    return TiendaVTEXPropia(
+        "promart", "Promart", "https://www.promart.pe",
+        [consulta(r, f"C:{r}", f"sellerId:{VENDEDOR_PROPIO}", rotar=1) for r in rutas],
+        permitida=permitida_promart)
 
 
 def coolbox():
